@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Room for More 웹 시험판</title>
+<meta name="claude:search" content="A browser trial of Room for More, a cozy pixel-art tidying puzzle game. Press start, then unpack moving boxes and put books, clothes and keepsakes away on shelves, in drawers and in the wardrobe to meet each customer's requests. The 16:9 game screen sits in a dark wooden frame and plays with a mouse or touch. Room organizing and unpacking puzzle genre, in Korean and English.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE  quiet and warm, like opening a moving box in a sunny room
+   IDEA   the page is the box lid: a game screen set in a walnut frame, a cream label card on top
+   PICTURE the game itself (16:9 canvas); before start, a dimmed shot of a room full of boxes
+   COLOUR walnut ground, cream card, terracotta button, brown ink; TYPE Noto Sans KR 700/400
+   LAYOUT one full-viewport stage, canvas fitted to 16:9, nothing beside it on phones */
+:root{--bg:#2a1f1a;--card:#f6eddd;--ink:#3b2a24;--soft:#76604f;--accent:#e3967a;--accent-d:#b4634a;--line:#c79a6b}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;word-break:keep-all}
+#stage{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(120% 90% at 30% 20%,#3a2b23,var(--bg) 70%)}
+#box{position:relative;width:var(--w,960px);height:var(--h,540px);background:#120d0b;border-radius:var(--r,8px);overflow:hidden;box-shadow:0 0 0 3px #4a362b,0 20px 60px rgba(0,0,0,.5)}
+#canvas{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none;touch-action:none}
+#cover{position:absolute;inset:0;display:grid;place-items:center;background:#3a2b23 center/cover url(poster.jpg);padding:12px}
+#cover::before{content:"";position:absolute;inset:0;background:rgba(42,31,26,.62);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.card{position:relative;width:min(440px,100%);max-height:100%;overflow:auto;background:var(--card);border:2px solid var(--line);border-radius:10px;padding:clamp(14px,3vw,26px);text-align:center;box-shadow:0 4px 0 #8a5d3b,0 18px 40px rgba(0,0,0,.35)}
+h1{margin:0;font-size:clamp(24px,4.2vw,36px);line-height:1.05;font-weight:700;text-wrap:balance}
+.sub{margin:6px 0 14px;color:var(--soft);font-size:15px}
+.bar{height:10px;border-radius:6px;background:#e6d6bf;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s}
+#stat{margin:6px 0 12px;font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;cursor:pointer;min-height:48px;border-radius:8px}
+#start{flex:2 1 160px;border:2px solid var(--accent-d);background:var(--accent);color:#3b1d12;font-weight:700;font-size:18px;box-shadow:0 3px 0 var(--accent-d)}
+#full{flex:1 1 120px;border:2px solid var(--line);background:#fffaf1;color:var(--ink);font-size:15px}
+button:disabled{opacity:.55;cursor:wait}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.note{margin:12px 0 0;font-size:13px;color:var(--soft)}
+.turn{display:none;margin:10px 0 0;padding:6px 10px;border-radius:6px;background:#efe0c8;font-size:13px}
+@media (orientation:portrait) and (max-width:760px){.turn{display:block}
+  /* the 16:9 strip is too short for the card on a portrait phone: use the whole screen until play starts */
+  #cover,#err{position:fixed}}
+#err{position:absolute;inset:0;display:none;place-items:center;background:rgba(18,13,11,.85);padding:16px}
+#err .card{text-align:start}
+#err pre{margin:8px 0 0;font-size:12px;white-space:pre-wrap;color:var(--soft);max-height:30vh;overflow:auto}
+@media (prefers-reduced-motion:reduce){.bar i{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="box">
+    <canvas id="canvas" width="1280" height="720"></canvas>
+    <div id="cover">
+      <div class="card">
+        <h1>Room for More</h1>
+        <p class="sub">정리정돈 힐링 퍼즐 · 웹 시험판 0.3.0</p>
+        <div class="bar" aria-hidden="true"><i id="fill"></i></div>
+        <p id="stat" role="status">불러오는 중…</p>
+        <div class="row">
+          <button id="start" type="button" disabled>게임 시작</button>
+          <button id="full" type="button" disabled hidden>전체 화면</button>
+        </div>
+        <p class="turn">휴대폰은 가로로 돌리면 화면이 더 커져요.</p>
+        <p class="note">마우스나 터치로 플레이 · <span id="saveNote">진행 상황은 이 브라우저에 저장돼요.</span><br>그림과 소리는 개발 중인 임시 버전이에요.</p>
+      </div>
+    </div>
+    <div id="err" role="alert"><div class="card"><strong>문제가 생겼어요.</strong> 페이지를 새로고침해 주세요.<pre id="errText"></pre></div></div>
+  </div>
+</div>
+<script>
+var Module;
+{
+  const $ = (id) => document.getElementById(id);
+  const stage = $("stage"), box = $("box"), canvas = $("canvas"), cover = $("cover");
+  const fill = $("fill"), stat = $("stat"), startBtn = $("start"), fullBtn = $("full");
+  const TOTAL = 9976336;
+  let loaded = 0, engineReady = false, started = false, running = false;
+
+  const fit = () => {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const pad = (vw > 760 && vh > 520 && !document.fullscreenElement) ? 24 : 0;
+    let w = vw - pad * 2, h = w * 9 / 16;
+    if (h > vh - pad * 2) { h = vh - pad * 2; w = h * 16 / 9; }
+    box.style.setProperty("--w", Math.floor(w) + "px");
+    box.style.setProperty("--h", Math.floor(h) + "px");
+    box.style.setProperty("--r", pad ? "8px" : "0px");
+  };
+  window.addEventListener("resize", fit);
+  document.addEventListener("fullscreenchange", fit);
+  fit();
+
+  const mb = (n) => (n / 1048576).toFixed(1);
+  const showProgress = () => {
+    const p = TOTAL ? Math.min(1, loaded / TOTAL) : 0;
+    fill.style.width = Math.round(p * 100) + "%";
+    // love.js starts downloading game.data only after Love(Module) runs, i.e. after the click
+    if (started) stat.textContent = (loaded > 0 && p < 1) ? `게임 파일 받는 중 ${mb(loaded)} / ${mb(TOTAL)} MB` : "게임을 여는 중…";
+    else stat.textContent = engineReady ? `준비 완료 · 시작하면 게임 파일 ${mb(TOTAL)} MB를 받아요` : "불러오는 중…";
+  };
+  const enable = () => {
+    startBtn.disabled = !engineReady || started;
+    fullBtn.disabled = startBtn.disabled;
+    showProgress();
+  };
+
+  const reveal = () => {
+    if (running) return;
+    running = true;
+    cover.style.display = "none";
+    canvas.focus();
+    saveTimer = setInterval(syncSaves, 8000);
+  };
+
+  // Saves: love.js keeps them in memory and copies them to IndexedDB only when asked (patched in by
+  // build_web.ps1) or on "beforeunload", which phones often skip. Copy every few seconds and when hidden.
+  let saveTimer = null, syncing = false;
+  const syncSaves = () => {
+    if (!running || syncing || typeof Module.syncSaves !== "function") return;
+    syncing = true;
+    Module.syncSaves((err) => {
+      syncing = false;
+      if (err && saveTimer) { console.warn("saving to browser storage failed:", err); clearInterval(saveTimer); saveTimer = null; }
+    });
+  };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") syncSaves(); });
+  window.addEventListener("pagehide", syncSaves);
+  // tell the player up front if this browser frame cannot keep saves
+  try {
+    const probe = indexedDB.open("rfm-storage-probe");
+    probe.onerror = () => { $("saveNote").textContent = "이 화면에서는 진행 상황이 저장되지 않아요(브라우저 제한)."; };
+    probe.onsuccess = () => probe.result.close();
+  } catch (e) {
+    $("saveNote").textContent = "이 화면에서는 진행 상황이 저장되지 않아요(브라우저 제한).";
+  }
+  const fail = (msg) => {
+    $("errText").textContent = String(msg || "");
+    $("err").style.display = "grid";
+  };
+  window.addEventListener("error", (e) => fail(e.message || e.error));
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); fail("WebGL context lost"); });
+
+  // keep the page still: arrows and space belong to the game
+  window.addEventListener("keydown", (e) => { if ([32, 37, 38, 39, 40].includes(e.keyCode)) e.preventDefault(); });
+
+  Module = {
+    // #debug in the address turns on the developer overlay (F3) for testing
+    arguments: ["./"].concat(location.hash === "#debug" ? ["--debug"] : []),
+    INITIAL_MEMORY: 67108864,
+    canvas: canvas,
+    print: (t) => console.log(t),
+    printErr: (t) => console.warn(t),
+    totalDependencies: 0,
+    remainingDependencies: 0,
+    monitorRunDependencies(left) {
+      this.remainingDependencies = left;
+      this.totalDependencies = Math.max(this.totalDependencies, left);
+      if (!left && started) setTimeout(reveal, 400);
+    },
+    setStatus(text) {
+      const m = /\((\d+)\/(\d+)\)/.exec(text || "");
+      if (m) { loaded = +m[1]; showProgress(); return; }
+      if (!text && started && Module.remainingDependencies === 0) reveal();
+    }
+  };
+
+  const start = (full) => {
+    if (started || !engineReady) return;
+    started = true;
+    enable();
+    if (full && stage.requestFullscreen) {
+      try { stage.requestFullscreen().catch(() => {}); } catch (e) {}
+      try { screen.orientation.lock("landscape").catch(() => {}); } catch (e) {}
+    }
+    try { window.Love(Module); } catch (e) { fail(e.message); }
+  };
+  startBtn.addEventListener("click", () => start(false));
+  fullBtn.addEventListener("click", () => start(true));
+  if (document.fullscreenEnabled && stage.requestFullscreen) fullBtn.hidden = false;
+
+  const engine = document.createElement("script");
+  engine.src = "love.js";
+  engine.async = true;
+  engine.onload = () => { engineReady = true; enable(); };
+  engine.onerror = () => fail("love.js를 불러오지 못했어요.");
+  document.body.appendChild(engine);
+  showProgress();
+}
+</script>
+<script src="game.js"></script>
+</body>
+</html>
