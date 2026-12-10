@@ -13,7 +13,8 @@
    IDEA   the page is the box lid: a game screen set in a walnut frame, a cream label card on top
    PICTURE the game itself (16:9 canvas); before start, a dimmed shot of a room full of boxes
    COLOUR walnut ground, cream card, terracotta button, brown ink; TYPE Noto Sans KR 700/400
-   LAYOUT one full-viewport stage, canvas fitted to 16:9, nothing beside it on phones */
+   LAYOUT one full-viewport stage; the canvas takes the whole window in any orientation (the game lays
+   itself out for landscape and portrait), with a thin frame only on big desktop windows */
 :root{--bg:#2a1f1a;--card:#f6eddd;--ink:#3b2a24;--soft:#76604f;--accent:#e3967a;--accent-d:#b4634a;--line:#c79a6b}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;word-break:keep-all}
@@ -35,10 +36,6 @@ button{font:inherit;cursor:pointer;min-height:48px;border-radius:8px}
 button:disabled{opacity:.55;cursor:wait}
 button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .note{margin:12px 0 0;font-size:13px;color:var(--soft)}
-.turn{display:none;margin:10px 0 0;padding:6px 10px;border-radius:6px;background:#efe0c8;font-size:13px}
-@media (orientation:portrait) and (max-width:760px){.turn{display:block}
-  /* the 16:9 strip is too short for the card on a portrait phone: use the whole screen until play starts */
-  #cover,#err{position:fixed}}
 #err{position:absolute;inset:0;display:none;place-items:center;background:rgba(18,13,11,.85);padding:16px}
 #err .card{text-align:start}
 #err pre{margin:8px 0 0;font-size:12px;white-space:pre-wrap;color:var(--soft);max-height:30vh;overflow:auto}
@@ -59,7 +56,6 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
           <button id="start" type="button" disabled>게임 시작</button>
           <button id="full" type="button" disabled hidden>전체 화면</button>
         </div>
-        <p class="turn">휴대폰은 가로로 돌리면 화면이 더 커져요.</p>
         <p class="note">마우스나 터치로 플레이 · <span id="saveNote">진행 상황은 이 브라우저에 저장돼요.</span><br>그림과 소리는 개발 중인 임시 버전이에요.</p>
       </div>
     </div>
@@ -72,17 +68,22 @@ var Module;
   const $ = (id) => document.getElementById(id);
   const stage = $("stage"), box = $("box"), canvas = $("canvas"), cover = $("cover");
   const fill = $("fill"), stat = $("stat"), startBtn = $("start"), fullBtn = $("full");
-  const TOTAL = 10049582;
+  const TOTAL = 10111614;
   let loaded = 0, engineReady = false, started = false, running = false;
 
+  // The game adapts to any window shape (portrait phones get a portrait layout), so the canvas fills the
+  // window, and the game is told the new size (love.js would otherwise keep 1280x720 and stretch it).
   const fit = () => {
     const vw = window.innerWidth, vh = window.innerHeight;
-    const pad = (vw > 760 && vh > 520 && !document.fullscreenElement) ? 24 : 0;
-    let w = vw - pad * 2, h = w * 9 / 16;
-    if (h > vh - pad * 2) { h = vh - pad * 2; w = h * 16 / 9; }
-    box.style.setProperty("--w", Math.floor(w) + "px");
-    box.style.setProperty("--h", Math.floor(h) + "px");
+    const pad = (vw > 1100 && vh > 760 && !document.fullscreenElement) ? 16 : 0;
+    box.style.setProperty("--w", Math.floor(vw - pad * 2) + "px");
+    box.style.setProperty("--h", Math.floor(vh - pad * 2) + "px");
     box.style.setProperty("--r", pad ? "8px" : "0px");
+    // the game's own window follows: CSS size x pixel ratio (capped at 2 to keep phones fast)
+    if (running && typeof Module.setViewport === "function") {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      Module.setViewport(Math.round((vw - pad * 2) * dpr), Math.round((vh - pad * 2) * dpr));
+    }
   };
   window.addEventListener("resize", fit);
   document.addEventListener("fullscreenchange", fit);
@@ -107,6 +108,7 @@ var Module;
     running = true;
     cover.style.display = "none";
     canvas.focus();
+    fit(); // the game window exists now: let it take the current window shape
     saveTimer = setInterval(syncSaves, 8000);
   };
 
