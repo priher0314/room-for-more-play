@@ -68,7 +68,7 @@ var Module;
   const $ = (id) => document.getElementById(id);
   const stage = $("stage"), box = $("box"), canvas = $("canvas"), cover = $("cover");
   const fill = $("fill"), stat = $("stat"), startBtn = $("start"), fullBtn = $("full");
-  const TOTAL = 10165501;
+  const TOTAL = 10173143;
   let loaded = 0, engineReady = false, started = false, running = false;
 
   // The game adapts to any window shape (portrait phones get a portrait layout), so the canvas fills the
@@ -82,7 +82,7 @@ var Module;
     // the game's own window follows: CSS size x pixel ratio (capped at 2 to keep phones fast)
     if (running && typeof Module.setViewport === "function") {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      Module.setViewport(Math.round((vw - pad * 2) * dpr), Math.round((vh - pad * 2) * dpr));
+      Module.setViewport(Math.round((vw - pad * 2) * dpr), Math.round((vh - pad * 2) * dpr), dpr);
     }
   };
   window.addEventListener("resize", fit);
